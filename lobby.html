@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Game Lobby</title>
+  <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      color: #0ff;
+      font-family: 'Courier New', monospace;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1200px;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 40px;
+      border-bottom: 2px solid #0ff;
+      padding-bottom: 20px;
+    }
+
+    .header h1 {
+      font-size: 48px;
+      letter-spacing: 4px;
+      text-shadow: 0 0 20px #0ff;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+
+    .header p {
+      font-size: 14px;
+      letter-spacing: 2px;
+      color: rgba(0, 255, 255, 0.6);
+    }
+
+    .lobby-grid {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 30px;
+      margin-bottom: 40px;
+    }
+
+    .panel {
+      background: rgba(0, 255, 255, 0.05);
+      border: 1px solid rgba(0, 255, 255, 0.3);
+      padding: 25px;
+      border-radius: 4px;
+    }
+
+    .panel-title {
+      font-size: 16px;
+      letter-spacing: 3px;
+      color: #0f8;
+      margin-bottom: 20px;
+      text-transform: uppercase;
+      border-bottom: 1px solid #0f8;
+      padding-bottom: 10px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 15px;
+      margin-bottom: 25px;
+    }
+
+    .stat-item {
+      background: rgba(0, 255, 136, 0.1);
+      border: 1px solid #0f8;
+      padding: 15px;
+      border-radius: 4px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: rgba(0, 255, 136, 0.7);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      font-size: 32px;
+      font-weight: bold;
+      color: #0f8;
+    }
+
+    .button {
+      width: 100%;
+      padding: 14px;
+      background: transparent;
+      border: 1px solid #0ff;
+      color: #0ff;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      letter-spacing: 3px;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all 0.3s;
+      margin-bottom: 10px;
+      border-radius: 2px;
+    }
+
+    .button:hover {
+      background: rgba(0, 255, 255, 0.15);
+      box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+    }
+
+    .button.secondary {
+      border-color: #0f8;
+      color: #0f8;
+    }
+
+    .button.secondary:hover {
+      background: rgba(0, 255, 136, 0.15);
+      box-shadow: 0 0 20px rgba(0, 255, 136, 0.3);
+    }
+
+    .game-history {
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .game-item {
+      background: rgba(15, 136, 136, 0.1);
+      border-left: 3px solid #0f8;
+      padding: 12px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      border-radius: 2px;
+    }
+
+    .game-item.win {
+      border-left-color: #0f0;
+      background: rgba(0, 255, 0, 0.05);
+    }
+
+    .game-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .game-id {
+      color: #0ff;
+      letter-spacing: 1px;
+      font-weight: bold;
+    }
+
+    .game-date {
+      color: rgba(0, 255, 255, 0.5);
+      font-size: 11px;
+    }
+
+    .game-placement {
+      font-weight: bold;
+      text-align: right;
+      min-width: 100px;
+    }
+
+    .game-placement.win {
+      color: #0f0;
+    }
+
+    .game-placement.loss {
+      color: #f44;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 20px;
+      color: rgba(0, 255, 255, 0.6);
+      font-size: 12px;
+      letter-spacing: 2px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: rgba(0, 255, 255, 0.4);
+      font-size: 13px;
+    }
+
+    .user-info {
+      background: rgba(0, 255, 136, 0.1);
+      border: 1px solid #0f8;
+      padding: 12px;
+      border-radius: 4px;
+      margin-bottom: 20px;
+      font-size: 13px;
+    }
+
+    .user-info strong {
+      color: #0f8;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 255, 255, 0.05);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(0, 255, 255, 0.3);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(0, 255, 255, 0.5);
+    }
+
+    .duration-selector {
+      margin-bottom: 15px;
+    }
+
+    .duration-label {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: rgba(0, 255, 255, 0.6);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+
+    .duration-options {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .duration-btn {
+      padding: 10px;
+      background: transparent;
+      border: 1px solid rgba(0, 255, 255, 0.3);
+      color: rgba(0, 255, 255, 0.6);
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      cursor: pointer;
+      border-radius: 2px;
+      transition: all 0.2s;
+    }
+
+    .duration-btn.active {
+      background: rgba(0, 255, 255, 0.2);
+      border-color: #0ff;
+      color: #0ff;
+    }
+
+    .duration-btn:hover {
+      border-color: #0ff;
+      color: #0ff;
+    }
+
+    @media (max-width: 768px) {
+      .header h1 {
+        font-size: 32px;
+      }
+
+      .lobby-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .stats-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>⚔ LOBBY</h1>
+      <p>WELCOME TO THE MULTIPLAYER ARENA</p>
+    </div>
+
+    <div class="lobby-grid">
+      <!-- LEFT PANEL: PLAYER STATS & CONTROLS -->
+      <div class="panel">
+        <div id="userSection">
+          <div class="user-info">
+            <strong id="username">Loading...</strong>
+          </div>
+
+          <div class="panel-title">Player Stats</div>
+          
+          <div class="stats-grid">
+            <div class="stat-item">
+              <div class="stat-label">Total Games</div>
+              <div class="stat-value" id="totalGames">0</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-label">Total Wins</div>
+              <div class="stat-value" id="totalWins">0</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-label">Win Rate</div>
+              <div class="stat-value" id="winRate">0%</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-label">Points</div>
+              <div class="stat-value" id="playerPoints">3000</div>
+            </div>
+          </div>
+
+          <div class="panel-title" style="margin-top: 30px;">Game Controls</div>
+
+          <div class="duration-selector">
+            <div class="duration-label">Game Duration</div>
+            <div class="duration-options">
+              <button class="duration-btn active" data-duration="5">5 min</button>
+              <button class="duration-btn" data-duration="10">10 min</button>
+              <button class="duration-btn" data-duration="20">20 min</button>
+            </div>
+          </div>
+
+          <button class="button" id="startGameBtn">▶ FIND OPPONENT</button>
+          <button class="button secondary" id="cancelSeekBtn" style="display:none;">⏹ CANCEL SEARCH</button>
+          <button class="button secondary" id="logoutBtn">↻ LOGOUT</button>
+          <button class="button" id="convertPointsBtn" style="margin-top: 10px;">💰 CONVERT POINTS</button>
+
+          <div id="convertSection" style="display:none; margin-top:15px; background: rgba(0,255,255,0.08); border:1px solid #0ff; border-radius:4px; padding: 10px;">
+            <input type="number" id="convertAmount" placeholder="Enter points to convert" style="width:100%; padding:8px; margin-bottom:8px;" />
+            <button class="button" id="submitConvertBtn" style="width:100%;">Request Conversion</button>
+            <div id="convertStatus" style="margin-top:8px; color:#0f8; font-size:12px;"></div>
+          </div>
+
+          <div id="matchStatus" style="display:none; margin-top:20px; padding:15px; background:rgba(0,255,136,0.1); border:1px solid #0f8; border-radius:4px;">
+            <div id="statusText" style="font-size:12px; letter-spacing:2px; color:#0f8;"></div>
+            <div id="countdown" style="font-size:24px; font-weight:bold; color:#0ff; margin-top:10px; text-align:center;"></div>
+          </div>
+        </div>
+        <div id="convertHistory" style="margin-top:16px; color:#0ff; font-size:12px;">
+          <h3 style="font-size:14px; margin-bottom:8px;">Conversion Requests (latest 10)</h3>
+          <table id="convertTable" style="width:100%; font-size:12px; border-collapse:collapse;">
+            <thead>
+              <tr><th style="padding:4px; border-bottom:1px solid #0ff; text-align:left;">ID</th><th style="padding:4px; border-bottom:1px solid #0ff;">Amount</th><th style="padding:4px; border-bottom:1px solid #0ff;">Status</th><th style="padding:4px; border-bottom:1px solid #0ff;">Date</th></tr>
+            </thead>
+            <tbody id="convertTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- RIGHT PANEL: GAME HISTORY -->
+      <div class="panel">
+        <div class="panel-title">Recent Games</div>
+        <div class="game-history" id="gameHistory">
+          <div class="loading">Loading game history...</div>
+        </div>
+      </div>
+
+      <!-- ONLINE USERS PANEL -->
+      <div class="panel" style="margin-top:20px;">
+        <div class="panel-title">Online Players</div>
+        <div id="onlineUsersList" style="max-height:220px; overflow-y:auto; color:#0ff; font-size:13px; padding: 8px; line-height:1.6;"></div>
+      </div>
+
+      <!-- PUBLIC CHAT PANEL -->
+      <div class="panel" style="margin-top:20px;">
+        <div class="panel-title">Public Chat</div>
+        <div id="chatBox" style="background:rgba(0,255,255,0.05); border:1px solid rgba(0,255,255,0.2); min-height:180px; max-height:220px; overflow-y:auto; padding:8px; margin-bottom:10px; color:#0ff; font-size:13px;"></div>
+        <input id="chatInput" type="text" placeholder="Type a message" style="width:100%; padding:8px; margin-bottom:6px; border:1px solid #0ff; background:rgba(0,0,0,0.35); color:#0ff;" />
+        <button class="button" id="sendChatBtn" style="width:100%;">Send Message</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    let currentUserId = null;
+    let currentUsername = null;
+    let selectedDuration = 5;
+
+    // ─────────────────────────────────────────────────────
+    // Initialize from session
+    // ─────────────────────────────────────────────────────
+    async function initializeFromSession() {
+      try {
+        const response = await fetch('/get-session-data');
+        if (!response.ok) {
+          document.body.innerHTML = '';
+          return;
+        }
+        const data = await response.json();
+        
+        currentUserId = data.userId;
+        currentUsername = data.username;
+        
+        document.getElementById('username').textContent = `👤 ${currentUsername}`;
+        
+        loadUserStats();
+        loadGameHistory();
+        loadConvertList();
+
+        socket.emit('lobbyJoin', { userId: currentUserId, username: currentUsername });
+        socket.emit('getOnlineUsers');
+      } catch (error) {
+        console.error('Failed to get session data:', error);
+        window.location.href = '/';
+      }
+    }
+
+    // ─────────────────────────────────────────────────────
+    // Load User Stats
+    // ─────────────────────────────────────────────────────
+    function loadUserStats() {
+      socket.emit('getLobbyStats', { userId: currentUserId });
+    }
+
+    socket.on('lobbyStats', (data) => {
+      if (data.error) {
+        console.error('Failed to load stats:', data.error);
+        return;
+      }
+
+      document.getElementById('totalGames').textContent = data.totalGames;
+      document.getElementById('totalWins').textContent = data.totalWins;
+      document.getElementById('winRate').textContent = data.winRate + '%';
+      document.getElementById('playerPoints').textContent = data.points || 3000;
+    });
+
+    function loadConvertList() {
+      fetch('/convert_list')
+        .then(res => res.json())
+        .then(data => {
+          const body = document.getElementById('convertTableBody');
+          if (!data.requests || data.requests.length === 0) {
+            body.innerHTML = '<tr><td colspan="4" style="padding:6px; color:#ccc;">No conversion requests yet.</td></tr>';
+            return;
+          }
+          body.innerHTML = data.requests.slice(0, 10).map(item => `
+            <tr>
+              <td style="padding:4px; border-bottom:1px solid rgba(0,255,255,0.2);">${item.id}</td>
+              <td style="padding:4px; border-bottom:1px solid rgba(0,255,255,0.2);">${item.amount}</td>
+              <td style="padding:4px; border-bottom:1px solid rgba(0,255,255,0.2);">${item.status}</td>
+              <td style="padding:4px; border-bottom:1px solid rgba(0,255,255,0.2);">${new Date(item.createdAt).toLocaleString()}</td>
+            </tr>`).join('');
+        })
+        .catch(err => {
+          console.error('Failed to load convert list', err);
+        });
+    }
+
+    function renderOnlineUsers(list) {
+      const container = document.getElementById('onlineUsersList');
+      if (!container) return;
+      if (!Array.isArray(list) || list.length === 0) {
+        container.innerHTML = '<div style="padding:10px; color:#ccc;">No players online.</div>';
+        return;
+      }
+
+      container.innerHTML = list.map(user => {
+        const isSelf = Number(user.userId) === Number(currentUserId);
+        const button = isSelf ? '<button class="button secondary" disabled style="margin-top:4px;font-size:11px;">You</button>'
+          : `<button class="button" style="margin-top:4px;font-size:11px;" data-userid="${user.userId}">Challenge</button>`;
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:6px; border-bottom:1px solid rgba(0,255,255,0.15);">
+            <div>${user.username} (#${user.userId})</div>
+            <div>${button}</div>
+          </div>`;
+      }).join('');
+
+      container.querySelectorAll('button[data-userid]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetId = Number(btn.getAttribute('data-userid'));
+          if (!targetId) return;
+          socket.emit('challengePlayer', { targetUserId: targetId });
+        });
+      });
+    }
+
+    function appendChatMessage({ from, message, timestamp }) {
+      const box = document.getElementById('chatBox');
+      if (!box) return;
+      const time = new Date(timestamp).toLocaleTimeString();
+      const messageHtml = `<div style="margin-bottom:4px;"><strong>${from}</strong> <span style="color:rgba(0,255,255,0.7);font-size:10px;">${time}</span>: ${message}</div>`;
+      box.innerHTML += messageHtml;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    document.getElementById('convertPointsBtn').addEventListener('click', () => {      const section = document.getElementById('convertSection');
+      section.style.display = section.style.display === 'none' ? 'block' : 'none';
+    });
+
+    document.getElementById('submitConvertBtn').addEventListener('click', async () => {
+      const amount = Number(document.getElementById('convertAmount').value);
+      if (!amount || amount <= 0) {
+        document.getElementById('convertStatus').textContent = 'Please enter a valid point amount.';
+        return;
+      }
+
+      const res = await fetch('/convert_point', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount }),
+      });
+
+      const data = await res.json();
+      if (!data.success) {
+        document.getElementById('convertStatus').textContent = data.message || 'Conversion request failed';
+      } else {
+        document.getElementById('convertStatus').textContent = `Request queued (ID: ${data.requestId})`;
+        loadConvertList();
+        // Reload points stats
+        socket.emit('getLobbyStats', { userId: currentUserId });
+      }
+    });
+
+    // ─────────────────────────────────────────────────────
+    // Load Game History
+    // ─────────────────────────────────────────────────────
+    function loadGameHistory() {
+      socket.emit('getGameHistory', { userId: currentUserId });
+    }
+
+    socket.on('gameHistory', (data) => {
+      const historyDiv = document.getElementById('gameHistory');
+      
+      if (data.error || !data.games || data.games.length === 0) {
+        historyDiv.innerHTML = '<div class="empty-state">No games played yet. Start your first game!</div>';
+        return;
+      }
+
+      let html = '';
+      data.games.forEach(game => {
+        const date = new Date(game.created_at).toLocaleString();
+        const isWin = game.final_position === 'WIN';
+        const placementClass = isWin ? 'win' : 'loss';
+        const placementText = game.final_position || `Place #${game.placement}`;
+
+        html += `
+          <div class="game-item ${placementClass}">
+            <div class="game-info">
+              <div class="game-id">${game.game_id.substr(0, 16)}...</div>
+              <div class="game-date">${date}</div>
+            </div>
+            <div class="game-placement ${placementClass}">
+              ${placementText}
+            </div>
+          </div>
+        `;
+      });
+
+      historyDiv.innerHTML = html;
+    });
+
+    socket.on('onlineUsersUpdate', (data) => {
+      renderOnlineUsers((data && data.onlineUsers) || []);
+    });
+
+    socket.on('onlineUsers', (data) => {
+      renderOnlineUsers((data && data.onlineUsers) || []);
+    });
+
+    socket.on('challengeRequest', (data) => {
+      const accepted = window.confirm(`${data.fromUsername} challenged you to a duel. Accept?`);
+      socket.emit('respondChallenge', { challengeId: data.challengeId, accept: accepted });
+    });
+
+    socket.on('challengeSent', (data) => {
+      alert(`Challenge sent to ${data.toUsername}`);
+    });
+
+    socket.on('challengeAccepted', (data) => {
+      alert(`Challenge accepted by ${data.toUsername}. Entry fee 3000 pts deducted each.`);
+      socket.emit('getLobbyStats', { userId: currentUserId });
+    });
+
+    socket.on('challengeDeclined', (data) => {
+      alert(`${data.byUsername} declined your challenge.`);
+    });
+
+    socket.on('challengeResult', (data) => {
+      const winnerMsg = data.winnerUserId === Number(currentUserId) ? 'You won!' : `${data.winnerUsername} won.`;
+      const loserMsg = data.loserUserId === Number(currentUserId) ? 'You lost.' : `${data.loserUsername} lost.`;
+      alert(`${winnerMsg} ${loserMsg} (winner +${data.winnerDelta}, loser ${data.loserDelta})`);
+      socket.emit('getLobbyStats', { userId: currentUserId });
+    });
+
+    socket.on('challengeFailed', (data) => {
+      alert('Challenge error: ' + (data.message || 'Unknown'));
+    });
+
+    socket.on('publicMessage', (data) => {
+      appendChatMessage(data);
+    });
+
+    document.getElementById('sendChatBtn').addEventListener('click', () => {
+      const input = document.getElementById('chatInput');
+      const message = input.value.trim();
+      if (!message) return;
+      socket.emit('publicMessage', { message });
+      input.value = '';
+    });
+
+    // ─────────────────────────────────────────────────────
+    // Duration Selection
+    // ─────────────────────────────────────────────────────
+    document.querySelectorAll('.duration-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.duration-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedDuration = parseInt(btn.dataset.duration);
+      });
+    });
+
+    // ─────────────────────────────────────────────────────
+    // Seek Game (Pairing System)
+    // ─────────────────────────────────────────────────────
+    document.getElementById('startGameBtn').addEventListener('click', () => {
+      console.log('[LOBBY] User seeking game...');
+      document.getElementById('startGameBtn').disabled = true;
+      document.getElementById('cancelSeekBtn').style.display = 'block';
+      document.getElementById('matchStatus').style.display = 'block';
+      
+      socket.emit('seekGame', {
+        userId: currentUserId,
+        username: currentUsername,
+        timeControl: selectedDuration
+      });
+    });
+
+    // Waiting for match
+    socket.on('waitingForMatch', (data) => {
+      console.log('[LOBBY] Waiting for opponent...');
+      document.getElementById('statusText').textContent = '⏳ SEARCHING FOR OPPONENT...';
+      document.getElementById('countdown').textContent = 'Candidates in queue: ' + data.candidates;
+    });
+
+    // Pairing found!
+    socket.on('pairingFound', (data) => {
+      console.log('[LOBBY] Pairing found! Game starting...');
+      document.getElementById('statusText').textContent = '✓ OPPONENT FOUND!';
+      
+      let countdown = data.countdown || 3;
+      const countdownInterval = setInterval(() => {
+        if (countdown <= 0) {
+          clearInterval(countdownInterval);
+        } else {
+          document.getElementById('countdown').textContent = 'Starting in: ' + countdown;
+          countdown--;
+        }
+      }, 1000);
+    });
+
+    // Bot spawned (after 60 seconds timeout)
+    socket.on('botSpawned', (data) => {
+      console.log('[LOBBY] Bot spawned after timeout');
+      document.getElementById('statusText').textContent = '🤖 NO OPPONENT - BOT INCOMING!';
+      document.getElementById('countdown').textContent = 'Bot: ' + data.botUsername;
+    });
+
+    // ─────────────────────────────────────────────────────
+    // FIX: Auto join game — redirect ke /game bukan /
+    // ─────────────────────────────────────────────────────
+    socket.on('autoJoinGame', (data) => {
+      console.log('[LOBBY] Auto-joining game:', data.gameId);
+      // FIX: gunakan /game route agar game.html yang di-serve, bukan index.html
+      // Token and userId are kept in server session for security.
+      window.location.href = `/game?gameId=${data.gameId}&count=${data.timeControl}`;
+    });
+
+    // Cancel seek button
+    document.getElementById('cancelSeekBtn').addEventListener('click', () => {
+      console.log('[LOBBY] User cancelled search');
+      socket.emit('cancelSeek');
+    });
+
+    socket.on('seekCancelled', () => {
+      console.log('[LOBBY] Search cancelled');
+      document.getElementById('startGameBtn').disabled = false;
+      document.getElementById('cancelSeekBtn').style.display = 'none';
+      document.getElementById('matchStatus').style.display = 'none';
+    });
+
+    socket.on('seekError', (data) => {
+      console.error('[LOBBY] Seek error:', data.message);
+      alert('Error: ' + data.message);
+      document.getElementById('startGameBtn').disabled = false;
+      document.getElementById('cancelSeekBtn').style.display = 'none';
+      document.getElementById('matchStatus').style.display = 'none';
+    });
+
+    // ─────────────────────────────────────────────────────
+    // Logout
+    // ─────────────────────────────────────────────────────
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      window.location.href = '/';
+    });
+
+    // ─────────────────────────────────────────────────────
+    // Initialize
+    // ─────────────────────────────────────────────────────
+    socket.on('connect', () => {
+      console.log('Connected to server');
+      initializeFromSession();
+    });
+
+    // Also try to initialize immediately in case socket is already connected
+    if (socket.connected) {
+      initializeFromSession();
+    }
+  </script>
+</body>
+</html>
